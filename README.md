@@ -1,0 +1,95 @@
+# Weather-Aware Truck Routing
+
+A React + Django web application that helps a truck driver choose the safest route based on weather conditions, load weight, and travel time.
+
+## Problem
+
+Truck drivers often choose routes by distance or travel time alone. Bad weather along the way — high wind, heavy rain, or snow — can make a route unsafe, especially with a heavy load. This application checks the forecast along each route and recommends the safest option.
+
+## Features
+
+- Enter origin, destination, departure date/time, and load weight (lb)
+- Generate up to 3 route options using a routing API
+- Sample weather every 10 / 25 / 50 miles along each route (spacing adapts to route length), using the truck's estimated arrival time at each checkpoint
+- Calculate weather risk (Low, Moderate, High, Severe, No Travel) from wind, rain, and snow, adjusted for load weight
+- Recommend the best route: fewest No Travel miles, then fewest Severe miles, fewest High miles, lowest average risk, then shortest travel time
+- Show routes, checkpoints, risk levels, ETAs, and summaries on an interactive map
+- Weather risk heatmap along the trip corridor with a 0–48 hour forecast slider (all 49 hours are prefetched, so the slider updates instantly)
+
+## Risk Rules
+
+| Condition | Low | Moderate | High | Severe | No Travel |
+|---|---|---|---|---|---|
+| Wind | <25 mph | 25–34 | 35–44 | 45–54 | ≥55 mph |
+| Rain | <0.10 in/hr | 0.10–0.25 | 0.25–0.50 | 0.50–1.00 | >1.00 |
+| Snow | <0.5 in/hr | 0.5–1.0 | 1.0–2.0 | 2.0–3.0 | >3.0 |
+
+Load rules: wind 45–54 mph with load over 30,000 lb is No Travel; wind 35–44 mph with load over 40,000 lb is Severe. Checkpoint risk is the worst of wind, rain, and snow. These rules are unit-tested, including boundary values.
+
+## Tech Stack
+
+- **Frontend:** React (Vite), Leaflet with OpenStreetMap tiles, leaflet.heat
+- **Backend:** Django + Django REST Framework, SQLite
+- **Routing:** OpenRouteService driving-hgv truck profile when `ORS_API_KEY` is set; otherwise the public OSRM demo server with alternatives
+- **Weather:** Open-Meteo hourly forecast (wind in mph, precipitation in inches)
+- **Geocoding:** OpenRouteService when a key is set, otherwise Nominatim
+
+## Setup
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # optional: add ORS_API_KEY for truck routing
+python manage.py migrate
+python manage.py runserver       # http://localhost:8000
+```
+
+Run backend tests:
+
+```bash
+python manage.py test trips
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+cp .env.example .env             # VITE_API_BASE_URL, default http://localhost:8000
+npm run dev                      # http://localhost:5173
+```
+
+Open http://localhost:5173 and click **Try Denver → Salt Lake City**, or enter your own origin, destination, departure time, and load weight.
+
+## API
+
+| Method & path | Purpose |
+|---|---|
+| `POST /api/trips/plan/` | Body: `origin`, `destination`, `departure_at`, `load_lb`. Returns routes, checkpoints, summaries, and the recommended route. |
+| `GET /api/trips/{id}/` | Fetch a previously planned trip. |
+| `GET /api/trips/{id}/heatmap/` | Hourly corridor risk heat, 0–48 hours from departure, in one payload. |
+| `GET /api/health/` | Health check. |
+
+## Assumptions
+
+- Checkpoint ETA spreads the route duration evenly over distance (average speed). Weather is taken from the forecast hour nearest to each checkpoint ETA.
+- Some origin/destination pairs only have 1–2 sensible routes. The app shows what exists and says so; it never invents a route.
+- If the weather service is unavailable, routes are still shown with Unknown risk and a clear warning. Weather values are never fabricated.
+- Departure must be within the next 7 days (forecast range).
+
+## Documentation
+
+- [Requirements](docs/REQUIREMENTS.md) — full requirement breakdown and risk rules
+- [Plan](docs/PLAN.md) — phased development plan
+- [Architecture](docs/ARCHITECTURE.md) — system design and data flow
+- [Database Schema](docs/DATABASE_SCHEMA.md) — data models and relations
+- [UI Design](docs/UI_DESIGN.md) — screens, map, and interaction design
+- [Assessment Brief](docs/fs-assessment-spotter.pdf) — original project brief (PDF)
+
+## Author
+
+Sineha Kumari — Software Engineering student, SZABIST Hyderabad.
