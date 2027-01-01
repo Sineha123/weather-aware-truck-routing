@@ -4,7 +4,10 @@ A React + Django web application that helps a truck driver choose the safest rou
 
 > **The core idea:** the fastest route is not always the safest. This app scores every route by the weather the truck will actually meet — at the time it will be there, with the load it is carrying — and recommends the safest option first. Speed only breaks ties.
 
-**Try it in one click:** start the backend and frontend (below), open http://localhost:5173 and click **Try Denver → Salt Lake City**.
+**Live app:** https://weather-aware-truck-routing-phi-liard.vercel.app
+**Live API:** https://weather-aware-truck-routing-5v8x.onrender.com/api/health/
+
+Open the live app and click **Try Denver to Salt Lake City** to see a full trip plan, or run it locally with the setup steps below. Note: the free backend may take up to a minute to wake up on the first request.
 
 ## Screenshots
 
@@ -57,7 +60,7 @@ Truck drivers often choose routes by distance or travel time alone. Bad weather 
 - **Risk timeline** — every checkpoint as a tappable bar, with a detail panel (ETA, wind, rain, snow, temperature, and why that risk level was assigned)
 - **Exportable trip summary** — copy, download as text, or print/save as PDF for dispatch
 - **Recent trips** — the last five trips are remembered locally for one-tap re-planning
-- Glassmorphism dark-navy/teal UI with soft light glows, animated cards and skeleton loading
+- Charcoal, black, white and grey glassmorphism UI: frosted glass cards, soft white light glows, a dark map with a glowing recommended route and animated light travelling along the selected route, stat tiles, risk charts, smooth rise/hover animations and skeleton loading
 
 ## Risk Rules
 
@@ -71,7 +74,7 @@ Load rules: wind 45–54 mph with load over 30,000 lb is No Travel; wind 35–44
 
 ## Tech Stack
 
-- **Frontend:** React (Vite), Leaflet with OpenStreetMap tiles, leaflet.heat
+- **Frontend:** React (Vite), Leaflet with OpenStreetMap tiles styled as a charcoal basemap, leaflet.heat
 - **Backend:** Django + Django REST Framework, SQLite
 - **Routing:** OpenRouteService driving-hgv truck profile when `ORS_API_KEY` is set; otherwise the public OSRM demo server with alternatives
 - **Weather:** Open-Meteo hourly forecast (wind in mph, precipitation in inches)
