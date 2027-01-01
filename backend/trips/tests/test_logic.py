@@ -249,3 +249,22 @@ class ProviderFallbackTests(SimpleTestCase):
         self.assertAlmostEqual(reading["snow_in_hr"], 1.0, places=3)
         self.assertEqual(reading["rain_in_hr"], 0.0)
         self.assertEqual(reading["temp_f"], 32.0)
+
+
+class GeocodeCacheFailSafeTests(SimpleTestCase):
+    def test_missing_cache_table_still_geocodes(self):
+        from unittest.mock import patch
+
+        from django.db import OperationalError
+
+        from trips import views
+
+        expected = {"label": "Denver, CO", "lat": 39.7392, "lng": -104.9849}
+        with patch.object(
+            views.GeocodeCache.objects, "filter",
+            side_effect=OperationalError("no such table: trips_geocodecache"),
+        ), patch.object(
+            views.GeocodeCache.objects, "update_or_create",
+            side_effect=OperationalError("no such table: trips_geocodecache"),
+        ), patch.object(views.clients, "geocode", return_value=expected):
+            self.assertEqual(views._geocode_cached("Denver, CO"), expected)
