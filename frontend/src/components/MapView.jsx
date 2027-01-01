@@ -21,13 +21,40 @@ export const RISK_COLORS = {
   Unknown: "#8a8f98",
 };
 
+/* Custom pins: Leaflet's default marker images are not bundled by Vite,
+   so the default icon URL 404s. divIcons need no image assets. */
+const pinIcon = (kind) =>
+  L.divIcon({
+    className: `map-pin map-pin-${kind}`,
+    html: `<span class="map-pin-dot"></span>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+    popupAnchor: [0, -14],
+  });
+const ORIGIN_ICON = pinIcon("origin");
+const DESTINATION_ICON = pinIcon("destination");
+
 function FitBounds({ trip }) {
   const map = useMap();
   useEffect(() => {
-    if (!trip) return;
-    const points = trip.routes.flatMap((route) => route.geometry);
-    if (points.length) map.fitBounds(points, { padding: [30, 30] });
+    /* The grid layout can resize the map after mount (results panel,
+       mobile stacking). Re-measure before fitting, and fit without the
+       zoom animation so tiles/heatmap land at the final scale. */
+    const frame = requestAnimationFrame(() => {
+      map.invalidateSize();
+      if (!trip) return;
+      const points = trip.routes.flatMap((route) => route.geometry);
+      if (points.length) map.fitBounds(points, { padding: [30, 30], animate: false });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [trip, map]);
+  useEffect(() => {
+    const container = map.getContainer();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -76,10 +103,10 @@ export default function MapView({ trip, selectedRouteId, onSelectRoute, heatPoin
       <HeatLayer points={heatPoints} visible={showHeat} />
       {trip && (
         <>
-          <Marker position={[trip.origin.lat, trip.origin.lng]}>
+          <Marker position={[trip.origin.lat, trip.origin.lng]} icon={ORIGIN_ICON}>
             <Popup>Origin: {trip.origin.label}</Popup>
           </Marker>
-          <Marker position={[trip.destination.lat, trip.destination.lng]}>
+          <Marker position={[trip.destination.lat, trip.destination.lng]} icon={DESTINATION_ICON}>
             <Popup>Destination: {trip.destination.label}</Popup>
           </Marker>
           {trip.routes.map((route) => {
