@@ -87,6 +87,8 @@ def plan_trip(request):
     except (TypeError, ValueError):
         return Response({"error": "Load weight must be a number (lb)."}, status=400)
 
+    if len(origin_text) > 200 or len(destination_text) > 200:
+        return Response({"error": "Origin and destination must be under 200 characters."}, status=400)
     if not origin_text or not destination_text:
         return Response({"error": "Origin and destination are required."}, status=400)
     if origin_text.lower() == destination_text.lower():
