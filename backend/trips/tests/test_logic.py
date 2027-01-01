@@ -174,3 +174,78 @@ class DepartureOptimizerTests(SimpleTestCase):
             [route], departure, 0, offsets=(0, 24)
         )
         self.assertEqual([w["offset_hours"] for w in windows], [0])
+
+
+class ProviderFallbackTests(SimpleTestCase):
+    """Hosted deployments get blocked by some free providers, so the
+    geocode/route chains must fall through instead of failing."""
+
+    def test_geocode_falls_back_to_known_city_when_providers_down(self):
+        from unittest.mock import patch
+
+        from services import clients
+
+        with patch.object(clients, "_geocode_open_meteo", side_effect=RuntimeError("blocked")), \
+                patch.object(clients, "_geocode_nominatim", side_effect=RuntimeError("blocked")):
+            result = clients.geocode("Denver, CO")
+        self.assertAlmostEqual(result["lat"], 39.7392, places=3)
+        self.assertIn("Denver", result["label"])
+
+    def test_geocode_unknown_place_raises_service_error(self):
+        from unittest.mock import patch
+
+        from services import clients
+
+        with patch.object(clients, "_geocode_open_meteo", return_value=None), \
+                patch.object(clients, "_geocode_nominatim", return_value=None):
+            with self.assertRaises(clients.ServiceError):
+                clients.geocode("Nowheresville")
+
+    def test_routes_fall_back_to_second_osrm_server(self):
+        from unittest.mock import patch
+
+        from services import clients
+
+        route = {"geometry": [[39.7, -105.0], [40.7, -111.9]],
+                 "distance_mi": 520.0, "duration_min": 540}
+        calls = []
+
+        def fake_osrm(server, origin, destination):
+            calls.append(server)
+            if len(calls) == 1:
+                raise RuntimeError("blocked")
+            return [route]
+
+        with patch.object(clients, "_routes_osrm", side_effect=fake_osrm), \
+                patch.dict("os.environ", {"ORS_API_KEY": ""}):
+            routes = clients.fetch_routes(
+                {"lat": 39.7392, "lng": -104.9849},
+                {"lat": 40.7608, "lng": -111.8910},
+            )
+        self.assertEqual(routes, [route])
+        self.assertEqual(len(calls), 2)
+
+    def test_weather_falls_back_to_met_norway_when_open_meteo_limited(self):
+        from unittest.mock import patch
+
+        from services import clients
+
+        met_payload = {"properties": {"timeseries": [{
+            "time": "2027-01-02T11:00:00Z",
+            "data": {
+                "instant": {"details": {"wind_speed": 10.0, "air_temperature": 0.0}},
+                "next_1_hours": {
+                    "summary": {"symbol_code": "snow"},
+                    "details": {"precipitation_amount": 25.4},
+                },
+            },
+        }]}}
+        with patch.object(clients, "_fetch_weather_open_meteo",
+                          side_effect=RuntimeError("429 daily limit")), \
+                patch.object(clients, "_get_json", return_value=met_payload):
+            result = clients.fetch_weather([(39.74, -104.98)])
+        reading = result[0]["2027-01-02T11:00"]
+        self.assertAlmostEqual(reading["wind_mph"], 22.3694, places=3)
+        self.assertAlmostEqual(reading["snow_in_hr"], 1.0, places=3)
+        self.assertEqual(reading["rain_in_hr"], 0.0)
+        self.assertEqual(reading["temp_f"], 32.0)
