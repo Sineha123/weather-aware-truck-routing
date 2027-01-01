@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import MapView, { RISK_COLORS } from "./components/MapView.jsx";
 import { fetchHeatmap, planTrip } from "./api/client.js";
 
@@ -148,6 +148,13 @@ export default function App() {
   const [recent, setRecent] = useState(() => { try { return JSON.parse(localStorage.getItem("wtr-recent") || "[]"); } catch { return []; } });
   const [selectedCheckpoint, setSelectedCheckpoint] = useState(null);
   const [copied, setCopied] = useState(false);
+
+  const resultsRef = useRef(null);
+  /* Results render below the form inside the scrolling panel; bring the
+     verdict into view so the panel never looks blank after planning. */
+  useEffect(() => {
+    if (trip) resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [trip]);
 
   const heatPoints = useMemo(() => {
     if (!heatmap) return [];
@@ -351,7 +358,7 @@ export default function App() {
         )}
 
         {trip && recommendedRoute && (
-          <div className="verdict" role="status">
+          <div className="verdict" role="status" ref={resultsRef}>
             <div className="verdict-top">
               <span className="shield"><Icon name="shield" /></span>
               <div>
