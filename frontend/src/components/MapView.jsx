@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -86,16 +86,29 @@ export default function MapView({ trip, selectedRouteId, onSelectRoute, heatPoin
             const selected = route.id === selectedRouteId;
             const recommended = route.id === trip.recommended_route_id;
             return (
-              <Polyline
-                key={route.id}
-                positions={route.geometry}
-                pathOptions={{
-                  color: recommended ? "#14b8a6" : "#64748b",
-                  weight: selected ? 7 : recommended ? 6 : 4,
-                  opacity: selected || recommended ? 0.95 : 0.55,
-                }}
-                eventHandlers={{ click: () => onSelectRoute(route.id) }}
-              />
+              <Fragment key={route.id}>
+                {/* soft white glow under the recommended route */}
+                {recommended && (
+                  <Polyline key={`${route.id}-glow`} positions={route.geometry}
+                    pathOptions={{ color: "#ffffff", weight: selected ? 15 : 12, opacity: 0.20, lineCap: "round" }} />
+                )}
+                <Polyline
+                  key={route.id}
+                  positions={route.geometry}
+                  pathOptions={{
+                    color: recommended ? "#ffffff" : "#8b8f98",
+                    weight: selected ? 6 : recommended ? 5 : 3.5,
+                    opacity: selected || recommended ? 0.97 : 0.55,
+                    lineCap: "round",
+                  }}
+                  eventHandlers={{ click: () => onSelectRoute(route.id) }}
+                />
+                {/* animated light travelling along the selected route */}
+                {selected && (
+                  <Polyline key={`${route.id}-flow`} positions={route.geometry} className="route-flow"
+                    pathOptions={{ color: "#ffffff", weight: 3, opacity: 0.9, lineCap: "round" }} />
+                )}
+              </Fragment>
             );
           })}
           {trip.routes
