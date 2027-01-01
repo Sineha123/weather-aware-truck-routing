@@ -53,6 +53,52 @@ function RiskBar({ summary, distance }) {
   );
 }
 
+
+function toLocalInput(iso){const d=new Date(iso);const pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+function offsetLabel(h){return h===0?"Planned time":h>0?`+${h}h later`:`${Math.abs(h)}h earlier`;}
+
+function DepartureOptimizer({windows,onPick}){
+  if(!windows?.length) return null;
+  const best=windows.find(w=>w.is_best);
+  return (<section className="glass-card optimizer" aria-label="Departure time optimizer">
+    <h2>Departure optimizer</h2>
+    <p className="hint">{best&&!best.is_current?`Leaving ${offsetLabel(best.offset_hours).toLowerCase()} looks safest (${best.avg_risk_label} average risk). Tap a window to re-plan at that time.`:"Your planned departure is already the safest window we checked."}</p>
+    <div className="window-grid">{windows.map(w=>(
+      <button key={w.offset_hours} type="button" className={`window ${w.is_best?"best":""} ${w.is_current?"current":""}`} onClick={()=>onPick(w)}>
+        <span className="window-offset">{offsetLabel(w.offset_hours)}</span>
+        <span className="window-time">{formatDateTime(w.departure_at)}</span>
+        <span className="window-bar"><i style={{width:`${Math.min(100,((w.avg_risk||1)/5)*100)}%`,background:RISK_COLORS[w.avg_risk_label]||"#94a3b8"}}/></span>
+        <span>{w.avg_risk_label} risk{w.high_plus_mi?` · ${w.high_plus_mi} High+ mi`:" · no High+ miles"}</span>
+        {w.is_best&&<strong>Safest window</strong>}{w.is_current&&<em>Current plan</em>}
+      </button>))}</div>
+  </section>);
+}
+
+function RiskTimeline({route,onSelect,selected}){
+  if(!route) return null;
+  return (<section className="glass-card timeline" aria-label="Risk timeline">
+    <h2>Risk timeline — {route.label}</h2>
+    <p className="hint">Each bar is a weather checkpoint. Tap one for full conditions.</p>
+    <div className="timeline-bars">{route.checkpoints.map(cp=>(
+      <button key={cp.mile} type="button" title={`Mile ${cp.mile}: ${cp.risk}`} aria-label={`Mile ${cp.mile}, ${cp.risk}`}
+        className={selected?.mile===cp.mile?"active":""} onClick={()=>onSelect(cp)}>
+        <i style={{height:`${18+((cp.score||1)*14)}px`,background:RISK_COLORS[cp.risk]||RISK_COLORS.Unknown}}/>
+        <span>{cp.mile}</span>
+      </button>))}</div>
+    <div className="timeline-scale"><span>Mile 0</span><span>{route.distance_mi} mi</span></div>
+  </section>);
+}
+
+function CheckpointPanel({cp}){
+  if(!cp) return null;
+  const rows=[["ETA",formatDateTime(cp.eta)],["Wind",cp.wind_mph==null?"—":`${cp.wind_mph} mph`],["Rain",cp.rain_in_hr==null?"—":`${cp.rain_in_hr} in/hr`],["Snow",cp.snow_in_hr==null?"—":`${cp.snow_in_hr} in/hr`],["Temperature",cp.temp_f==null?"—":`${Math.round(cp.temp_f)}°F`]];
+  return (<section className="glass-card checkpoint-panel" aria-live="polite">
+    <div className="card-head"><h2>Checkpoint · Mile {cp.mile}</h2><span className="chip" style={{background:RISK_COLORS[cp.risk]||"#94a3b8",color:"#0a1628"}}>{cp.risk}</span></div>
+    <p>{cp.reason}</p>
+    <dl>{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+  </section>);
+}
+
 export default function App() {
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
@@ -65,6 +111,9 @@ export default function App() {
   const [selectedRouteId, setSelectedRouteId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [recent, setRecent] = useState(() => { try { return JSON.parse(localStorage.getItem("wtr-recent") || "[]"); } catch { return []; } });
+  const [selectedCheckpoint, setSelectedCheckpoint] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   const heatPoints = useMemo(() => {
     if (!heatmap) return [];
@@ -87,6 +136,14 @@ export default function App() {
     try {
       const result = await planTrip(payload);
       setTrip(result);
+      setSelectedCheckpoint(null);
+      setCopied(false);
+      setRecent((prev) => {
+        const entry = { origin: payload.origin, destination: payload.destination, load_lb: payload.load_lb };
+        const next = [entry, ...prev.filter((r) => r.origin !== entry.origin || r.destination !== entry.destination)].slice(0, 5);
+        try { localStorage.setItem("wtr-recent", JSON.stringify(next)); } catch {}
+        return next;
+      });
       setSelectedRouteId(result.recommended_route_id);
       fetchHeatmap(result.trip_id)
         .then(setHeatmap)
@@ -114,6 +171,40 @@ export default function App() {
     (best, r) => (!best || r.duration_min < best.duration_min ? r : best),
     null
   );
+
+  const selectedRoute = trip?.routes.find((r) => r.id === selectedRouteId) || recommendedRoute;
+
+  function pickWindow(w) {
+    setDeparture(toLocalInput(w.departure_at));
+    handlePlan(null, { origin, destination, departure_at: w.departure_at, load_lb: Number(load) || 0 });
+  }
+
+  function summaryText() {
+    if (!trip || !recommendedRoute) return "";
+    const lines = [
+      "Weather-Aware Truck Routing — trip summary",
+      `${trip.origin.label} -> ${trip.destination.label}`,
+      `Departure: ${formatDateTime(trip.departure_at)} · Load: ${Number(trip.load_lb).toLocaleString()} lb`,
+      `Safest choice: ${recommendedRoute.label} — ${recommendedRoute.distance_mi} mi, ${formatDuration(recommendedRoute.duration_min)}, arrives ${formatDateTime(recommendedRoute.arrival_at)}, average risk ${recommendedRoute.summary.avg_risk_label || "Unknown"}`,
+      "",
+      ...trip.routes.map((r) => `${r.label}: ${r.distance_mi} mi · ${formatDuration(r.duration_min)} · avg risk ${r.summary.avg_risk_label || "Unknown"} · High+ ${Math.round((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) * 10) / 10} mi`),
+    ];
+    const best = trip.departure_windows?.find((w) => w.is_best);
+    if (best) lines.push("", `Safest departure window checked: ${offsetLabel(best.offset_hours)} (${formatDateTime(best.departure_at)}), ${best.avg_risk_label} average risk.`);
+    if (trip.warnings?.length) lines.push("", ...trip.warnings.map((w) => `Note: ${w}`));
+    return lines.join("\n");
+  }
+
+  async function copySummary() {
+    try { await navigator.clipboard.writeText(summaryText()); setCopied(true); } catch { setCopied(false); }
+  }
+  function downloadSummary() {
+    const blob = new Blob([summaryText()], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "trip-summary.txt"; a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const sliderLabel = heatmap
     ? `+${hour}h · ${formatDateTime(heatmap.hours[hour].at)}`
@@ -185,6 +276,17 @@ export default function App() {
           </button>
         </form>
 
+        {recent.length > 0 && !loading && (
+          <div className="recent">
+            <h2>Recent trips</h2>
+            {recent.map((r, i) => (
+              <button key={i} type="button" className="recent-item" onClick={() => { setOrigin(r.origin); setDestination(r.destination); setLoad(String(r.load_lb)); handlePlan(null, { origin: r.origin, destination: r.destination, departure_at: new Date(departure).toISOString(), load_lb: r.load_lb }); }}>
+                {r.origin} → {r.destination}<span>{Number(r.load_lb).toLocaleString()} lb</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {error && <div className="banner error">{error}</div>}
         {trip?.warnings?.map((warning) => (
           <div key={warning} className="banner warn">
@@ -241,6 +343,17 @@ export default function App() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {trip && <DepartureOptimizer windows={trip.departure_windows} onPick={pickWindow} />}
+        {trip && <RiskTimeline route={selectedRoute} selected={selectedCheckpoint} onSelect={setSelectedCheckpoint} />}
+        <CheckpointPanel cp={selectedCheckpoint} />
+        {trip && (
+          <div className="export-row">
+            <button type="button" className="ghost" onClick={copySummary}>{copied ? "Copied ✓" : "Copy trip summary"}</button>
+            <button type="button" className="ghost" onClick={downloadSummary}>Download summary (.txt)</button>
+            <button type="button" className="ghost" onClick={() => window.print()}>Print / save PDF</button>
           </div>
         )}
 
@@ -309,7 +422,7 @@ export default function App() {
                   {selected && (
                     <div className="checkpoint-list">
                       {route.checkpoints.map((cp) => (
-                        <div key={cp.mile} className="checkpoint-row">
+                        <div key={cp.mile} className="checkpoint-row clickable" onClick={(e) => { e.stopPropagation(); setSelectedCheckpoint(cp); }}>
                           <span
                             className="dot"
                             style={{ background: RISK_COLORS[cp.risk] || RISK_COLORS.Unknown }}
