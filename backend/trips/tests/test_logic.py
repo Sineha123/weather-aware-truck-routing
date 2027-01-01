@@ -124,3 +124,53 @@ class WeatherHelperTests(SimpleTestCase):
         self.assertEqual(weather_at(by_hour, moment)["wind_mph"], 20)
         moment = datetime(2026, 12, 30, 8, 10, tzinfo=timezone.utc)
         self.assertEqual(weather_at(by_hour, moment)["wind_mph"], 10)
+
+
+class DepartureOptimizerTests(SimpleTestCase):
+    def _route(self, wind_by_hour):
+        from datetime import timedelta
+
+        from services import optimizer  # noqa: F401  (import check)
+
+        departure = datetime(2026, 12, 30, 8, 0, tzinfo=timezone.utc)
+        weather = {
+            f"2026-12-30T{hour:02d}:00": {
+                "wind_mph": wind, "rain_in_hr": 0.0, "snow_in_hr": 0.0, "temp_f": 40,
+            }
+            for hour, wind in wind_by_hour.items()
+        }
+        return departure, {
+            "duration_min": 120,
+            "checkpoints": [
+                {"mile": 0, "segment_mi": 50, "eta": departure, "_weather": weather},
+                {
+                    "mile": 50, "segment_mi": 0,
+                    "eta": departure + timedelta(hours=2), "_weather": weather,
+                },
+            ],
+        }
+
+    def test_later_departure_can_be_best(self):
+        from services import optimizer
+
+        # Storm at 08:00-10:00, calm from 11:00: +3h must win over current.
+        departure, route = self._route({8: 60, 10: 60, 11: 5, 13: 5, 14: 5, 16: 5})
+        windows = optimizer.departure_windows(
+            [route], departure, 35000, offsets=(0, 3, 6)
+        )
+        self.assertEqual([w["offset_hours"] for w in windows], [0, 3, 6])
+        best = [w for w in windows if w["is_best"]]
+        self.assertEqual(len(best), 1)
+        self.assertEqual(best[0]["offset_hours"], 3)
+        current = [w for w in windows if w["is_current"]][0]
+        self.assertGreater(current["no_travel_mi"], 0)
+        self.assertEqual(best[0]["no_travel_mi"], 0)
+
+    def test_missing_forecast_window_is_skipped_not_guessed(self):
+        from services import optimizer
+
+        departure, route = self._route({8: 5, 10: 5})
+        windows = optimizer.departure_windows(
+            [route], departure, 0, offsets=(0, 24)
+        )
+        self.assertEqual([w["offset_hours"] for w in windows], [0])
