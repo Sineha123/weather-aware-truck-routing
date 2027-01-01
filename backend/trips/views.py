@@ -3,6 +3,7 @@ from datetime import timedelta
 
 logger = logging.getLogger(__name__)
 
+from django.db import DatabaseError
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.decorators import api_view
@@ -20,15 +21,29 @@ def health(request):
 
 
 def _geocode_cached(place):
+    """Geocode with a best-effort database cache.
+
+    The cache must never break trip planning: if its table is missing
+    (for example, migrations have not run yet on a fresh deploy) or the
+    database is briefly unavailable, fall through to the live geocoder
+    and skip caching the result.
+    """
     key = place.strip().lower()
-    cached = GeocodeCache.objects.filter(query=key).first()
+    try:
+        cached = GeocodeCache.objects.filter(query=key).first()
+    except DatabaseError:
+        logger.warning("Geocode cache read failed; geocoding without cache", exc_info=True)
+        cached = None
     if cached:
         return {"label": cached.label, "lat": cached.lat, "lng": cached.lng}
     result = clients.geocode(place)
-    GeocodeCache.objects.update_or_create(
-        query=key,
-        defaults={"label": result["label"], "lat": result["lat"], "lng": result["lng"]},
-    )
+    try:
+        GeocodeCache.objects.update_or_create(
+            query=key,
+            defaults={"label": result["label"], "lat": result["lat"], "lng": result["lng"]},
+        )
+    except DatabaseError:
+        logger.warning("Geocode cache write failed; result not cached", exc_info=True)
     return result
 
 
