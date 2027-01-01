@@ -25,6 +25,34 @@ function formatDateTime(iso) {
   });
 }
 
+const RISK_SEGMENTS = [
+  ["Low", "low_mi"],
+  ["Moderate", "moderate_mi"],
+  ["High", "high_mi"],
+  ["Severe", "severe_mi"],
+  ["No Travel", "no_travel_mi"],
+  ["Unknown", "unknown_mi"],
+];
+
+function RiskBar({ summary, distance }) {
+  const total = Math.max(distance || 0, 1);
+  return (
+    <div className="risk-bar" role="img" aria-label="Share of route miles by risk level">
+      {RISK_SEGMENTS.map(([level, key]) => {
+        const miles = summary[key] || 0;
+        if (!miles) return null;
+        return (
+          <span
+            key={level}
+            title={`${level}: ${miles} mi`}
+            style={{ width: `${Math.max((miles / total) * 100, 1.5)}%`, background: RISK_COLORS[level] }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 export default function App() {
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
@@ -80,6 +108,12 @@ export default function App() {
       load_lb: Number(load) || 35000,
     });
   }
+
+  const recommendedRoute = trip?.routes.find((r) => r.id === trip.recommended_route_id);
+  const fastestRoute = trip?.routes.reduce(
+    (best, r) => (!best || r.duration_min < best.duration_min ? r : best),
+    null
+  );
 
   const sliderLabel = heatmap
     ? `+${hour}h · ${formatDateTime(heatmap.hours[hour].at)}`
@@ -159,13 +193,54 @@ export default function App() {
         ))}
 
         {!trip && !loading && (
-          <div className="how">
+          <div className="how empty-state">
             <h2>How it works</h2>
-            <ul>
-              <li>3 route options are generated for your trip.</li>
-              <li>Weather is checked every 10 / 25 / 50 miles at your estimated arrival time there.</li>
-              <li>The safest route is recommended first, fastest breaks ties.</li>
-            </ul>
+            <ol className="steps">
+              <li><strong>Enter the trip</strong><span>Origin, destination, departure time and load weight.</span></li>
+              <li><strong>We check the weather en route</strong><span>Forecast sampled every 10 / 25 / 50 miles, at your estimated arrival time at each checkpoint.</span></li>
+              <li><strong>Drive the safest route</strong><span>Ranked by No Travel, Severe and High miles first — speed only breaks ties.</span></li>
+            </ol>
+            <p className="hint">No trip planned yet. Try the Denver example above to see routes, risk checkpoints and the 48-hour heatmap.</p>
+          </div>
+        )}
+
+        {loading && (
+          <div className="skeleton-wrap" aria-live="polite">
+            <p className="loading-note">Generating routes, sampling weather along each one, and scoring risk for your load…</p>
+            <div className="skeleton" /><div className="skeleton" /><div className="skeleton short" />
+          </div>
+        )}
+
+        {trip && recommendedRoute && (
+          <div className="verdict" role="status">
+            <strong>Safest choice: {recommendedRoute.label}</strong>
+            <span>
+              {recommendedRoute.distance_mi} mi · {formatDuration(recommendedRoute.duration_min)} ·
+              average risk {recommendedRoute.summary.avg_risk_label || "Unknown"}
+              {fastestRoute && fastestRoute.id !== recommendedRoute.id
+                ? ` · ${fastestRoute.label} is faster (${formatDuration(fastestRoute.duration_min)}) but carries more weather risk.`
+                : " · it is also the fastest option."}
+            </span>
+          </div>
+        )}
+
+        {trip && trip.routes.length > 1 && (
+          <div className="compare">
+            <h2>Route comparison</h2>
+            <table>
+              <thead><tr><th>Route</th><th>Distance</th><th>Drive</th><th>Avg risk</th><th>High+ mi</th></tr></thead>
+              <tbody>
+                {trip.routes.map((r) => (
+                  <tr key={r.id} className={r.id === trip.recommended_route_id ? "best" : ""}>
+                    <td>{r.label}{r.id === trip.recommended_route_id ? " ★" : ""}</td>
+                    <td>{r.distance_mi} mi</td>
+                    <td>{formatDuration(r.duration_min)}</td>
+                    <td>{r.summary.avg_risk_label || "Unknown"}</td>
+                    <td>{Math.round((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) * 10) / 10}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 
@@ -180,6 +255,10 @@ export default function App() {
                   key={route.id}
                   className={`card ${selected ? "selected" : ""}`}
                   onClick={() => setSelectedRouteId(route.id)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedRouteId(route.id); } }}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={selected}
                 >
                   <div className="card-head">
                     <h3>{route.label}</h3>
@@ -189,6 +268,7 @@ export default function App() {
                     {route.distance_mi} mi · {formatDuration(route.duration_min)} drive ·
                     arrives {formatDateTime(route.arrival_at)}
                   </p>
+                  <RiskBar summary={s} distance={route.distance_mi} />
                   <div className="chips">
                     {s.no_travel_mi > 0 && (
                       <span className="chip" style={{ background: RISK_COLORS["No Travel"], color: "#fff" }}>
@@ -203,6 +283,16 @@ export default function App() {
                     {s.high_mi > 0 && (
                       <span className="chip" style={{ background: RISK_COLORS.High, color: "#fff" }}>
                         High {s.high_mi} mi
+                      </span>
+                    )}
+                    {s.moderate_mi > 0 && (
+                      <span className="chip" style={{ background: RISK_COLORS.Moderate, color: "#1a1200" }}>
+                        Moderate {s.moderate_mi} mi
+                      </span>
+                    )}
+                    {s.low_mi > 0 && (
+                      <span className="chip" style={{ background: RISK_COLORS.Low, color: "#04241f" }}>
+                        Low {s.low_mi} mi
                       </span>
                     )}
                     <span className="chip neutral">
