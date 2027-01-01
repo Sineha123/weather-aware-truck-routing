@@ -2,6 +2,42 @@
 
 A React + Django web application that helps a truck driver choose the safest route based on weather conditions, load weight, and travel time.
 
+> **The core idea:** the fastest route is not always the safest. This app scores every route by the weather the truck will actually meet — at the time it will be there, with the load it is carrying — and recommends the safest option first. Speed only breaks ties.
+
+**Try it in one click:** start the backend and frontend (below), open http://localhost:5173 and click **Try Denver → Salt Lake City**.
+
+## Screenshots
+
+<!-- Add screenshots here before submission: 1) hero + route cards, 2) map with risk checkpoints, 3) heatmap slider -->
+| Route comparison | Map & risk checkpoints | 48-hour heatmap |
+|---|---|---|
+| _screenshot_ | _screenshot_ | _screenshot_ |
+
+## How a trip is scored
+
+1. **Routes** — up to 3 alternatives are generated (OpenRouteService truck profile, or OSRM fallback).
+2. **Checkpoints** — weather is sampled every 10 / 25 / 50 miles (spacing adapts to route length), using the forecast for the truck's estimated arrival time at that point — not the departure-time weather.
+3. **Risk** — each checkpoint is scored Low → No Travel from wind, rain and snow, then adjusted for load weight (a heavy load lowers the safe wind limit).
+4. **Recommendation** — routes are ranked by fewest No Travel miles, then Severe, then High, then lowest average risk, then shortest time.
+5. **Heatmap** — the whole corridor's risk for the next 48 hours is prefetched in one payload, so the slider scrubs instantly with no extra requests.
+
+## Architecture
+
+```text
+React (Vite) + Leaflet                Django + DRF                 External APIs
+┌──────────────────────┐   REST    ┌───────────────────────┐
+│ Trip form            │ ────────► │ POST /api/trips/plan/ │ ──► Routing (ORS / OSRM)
+│ Route cards + compare│           │  geocode → routes     │ ──► Weather (Open-Meteo)
+│ Map, checkpoints,    │ ◄──────── │  sample → score → rank│ ──► Geocoding (ORS / Nominatim)
+│ heatmap + 0–48h slider│  JSON    │ GET  .../heatmap/     │
+└──────────────────────┘           └──────────┬────────────┘
+                                              ▼
+                                         SQLite (trips,
+                                         routes, checkpoints)
+```
+
+All scoring lives on the backend, so the rules are unit-tested in one place and the frontend only renders results. External failures degrade honestly: if weather is unavailable, routes still show with **Unknown** risk and a warning — values are never fabricated, and a third route is never invented when only two exist.
+
 ## Problem
 
 Truck drivers often choose routes by distance or travel time alone. Bad weather along the way — high wind, heavy rain, or snow — can make a route unsafe, especially with a heavy load. This application checks the forecast along each route and recommends the safest option.
@@ -14,6 +50,7 @@ Truck drivers often choose routes by distance or travel time alone. Bad weather 
 - Calculate weather risk (Low, Moderate, High, Severe, No Travel) from wind, rain, and snow, adjusted for load weight
 - Recommend the best route: fewest No Travel miles, then fewest Severe miles, fewest High miles, lowest average risk, then shortest travel time
 - Show routes, checkpoints, risk levels, ETAs, and summaries on an interactive map
+- A plain-language verdict ("Safest choice: Route A … Route B is faster but carries more weather risk"), a route comparison table, and a per-route risk bar showing how many miles fall in each risk band
 - Weather risk heatmap along the trip corridor with a 0–48 hour forecast slider (all 49 hours are prefetched, so the slider updates instantly)
 
 ## Risk Rules
@@ -48,7 +85,7 @@ python manage.py migrate
 python manage.py runserver       # http://localhost:8000
 ```
 
-Run backend tests:
+Run backend tests (13 tests: risk thresholds and boundaries, load rules, ranking, sampling):
 
 ```bash
 python manage.py test trips
