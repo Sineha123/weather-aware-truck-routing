@@ -5,7 +5,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from services import clients, recommendation, risk, sampling
+from services import clients, optimizer, recommendation, risk, sampling
 from services.clients import ServiceError
 
 from .models import Checkpoint, GeocodeCache, RouteOption, Trip
@@ -150,6 +150,7 @@ def plan_trip(request):
     index = 0
     for route in planned:
         for cp in route["checkpoints"]:
+            cp["_weather"] = weather[index] if weather_available else {}
             reading = clients.weather_at(weather[index], cp["eta"]) if weather_available else None
             index += 1
             if reading is None:
@@ -205,7 +206,14 @@ def plan_trip(request):
         )
     trip.recommended_route_id = recommended_id
     trip.save(update_fields=["recommended_route_id"])
-    return Response(_serialize_trip(trip), status=201)
+    payload = _serialize_trip(trip)
+    # Departure optimizer reuses the same weather payload: no extra calls.
+    payload["departure_windows"] = (
+        optimizer.departure_windows(planned, departure_at, load_lb)
+        if weather_available
+        else []
+    )
+    return Response(payload, status=201)
 
 
 @api_view(["GET"])
