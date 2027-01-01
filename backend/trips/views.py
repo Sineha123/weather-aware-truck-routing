@@ -1,4 +1,7 @@
+import logging
 from datetime import timedelta
+
+logger = logging.getLogger(__name__)
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -121,6 +124,7 @@ def plan_trip(request):
     except ServiceError as exc:
         return Response({"error": str(exc)}, status=400)
     except Exception:
+        logger.exception("Trip planning failed for %r -> %r", origin_text, destination_text)
         return Response(
             {"error": "Routing service is unavailable right now. Please try again."},
             status=502,
