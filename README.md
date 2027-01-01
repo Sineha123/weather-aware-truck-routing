@@ -20,6 +20,7 @@ A React + Django web application that helps a truck driver choose the safest rou
 3. **Risk** — each checkpoint is scored Low → No Travel from wind, rain and snow, then adjusted for load weight (a heavy load lowers the safe wind limit).
 4. **Recommendation** — routes are ranked by fewest No Travel miles, then Severe, then High, then lowest average risk, then shortest time.
 5. **Heatmap** — the whole corridor's risk for the next 48 hours is prefetched in one payload, so the slider scrubs instantly with no extra requests.
+6. **Departure optimizer** — checkpoints are re-scored at shifted departure times from the same forecast; windows outside the forecast are skipped, never guessed.
 
 ## Architecture
 
@@ -52,6 +53,11 @@ Truck drivers often choose routes by distance or travel time alone. Bad weather 
 - Show routes, checkpoints, risk levels, ETAs, and summaries on an interactive map
 - A plain-language verdict ("Safest choice: Route A … Route B is faster but carries more weather risk"), a route comparison table, and a per-route risk bar showing how many miles fall in each risk band
 - Weather risk heatmap along the trip corridor with a 0–48 hour forecast slider (all 49 hours are prefetched, so the slider updates instantly)
+- **Departure optimizer** — the same routes are re-scored for leaving 6h earlier to 24h later (reusing one weather payload, no extra API calls), so the driver can see if shifting departure avoids the worst weather; one tap re-plans at the safest window
+- **Risk timeline** — every checkpoint as a tappable bar, with a detail panel (ETA, wind, rain, snow, temperature, and why that risk level was assigned)
+- **Exportable trip summary** — copy, download as text, or print/save as PDF for dispatch
+- **Recent trips** — the last five trips are remembered locally for one-tap re-planning
+- Glassmorphism dark-navy/teal UI with soft light glows, animated cards and skeleton loading
 
 ## Risk Rules
 
