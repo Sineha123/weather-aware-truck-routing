@@ -25,6 +25,40 @@ function formatDateTime(iso) {
   });
 }
 
+
+const ICON_PATHS = {
+  route: "M4 19c6 0 4-6 8-6s2-6 8-6M4 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm16-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  pin: "M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+  flag: "M5 21V4m0 1h11l-2.5 3.5L16 12H5",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13v5l3.5 2",
+  weight: "M7 8a5 5 0 0 1 10 0M5 8h14l1.5 12a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2L5 8Z",
+  shield: "M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Zm-3 9 2 2 4-4",
+  wind: "M3 8h10a3 3 0 1 0-3-3M3 12h14a3 3 0 1 1-3 3M3 16h7",
+  rain: "M7 15a5 5 0 1 1 1.5-9.8A6 6 0 0 1 20 8a4 4 0 0 1-1 7.9M8 18l-1 3m5-3-1 3m5-3-1 3",
+  snow: "M12 3v18M5 7l14 10M19 7L5 17M12 3l-2 2m2-2 2 2M12 21l-2-2m2 2 2-2",
+  temp: "M10 4a2 2 0 0 1 4 0v9.3a4.5 4.5 0 1 1-4 0V4Zm2 13a1.8 1.8 0 1 0 0-3.6A1.8 1.8 0 0 0 12 17Z",
+  swap: "M7 4v13m0 0-3.5-3.5M7 17l3.5-3.5M17 20V7m0 0 3.5 3.5M17 7l-3.5 3.5",
+  gauge: "M4 15a8 8 0 1 1 16 0M12 15l4.5-5M4 19h16",
+  copy: "M9 9h10v11H9zM5 15V4h10",
+  download: "M12 4v11m0 0 4-4m-4 4-4-4M5 20h14",
+  print: "M7 8V4h10v4M7 16H4V8h16v8h-3M7 13h10v7H7z",
+  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z",
+  layers: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5",
+  calendar: "M5 6h14v14H5zM5 10h14M9 3v4m6-4v4",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+};
+function Icon({ name, className = "icon" }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICON_PATHS[name]} />
+    </svg>
+  );
+}
+function StatTile({ icon, value, label }) {
+  return (<div className="stat-tile"><Icon name={icon} /><b>{value}</b><small>{label}</small></div>);
+}
+
 const RISK_SEGMENTS = [
   ["Low", "low_mi"],
   ["Moderate", "moderate_mi"],
@@ -64,7 +98,7 @@ function DepartureOptimizer({windows,onPick}){
     <h2>Departure optimizer</h2>
     <p className="hint">{best&&!best.is_current?`Leaving ${offsetLabel(best.offset_hours).toLowerCase()} looks safest (${best.avg_risk_label} average risk). Tap a window to re-plan at that time.`:"Your planned departure is already the safest window we checked."}</p>
     <div className="window-grid">{windows.map(w=>(
-      <button key={w.offset_hours} type="button" className={`window ${w.is_best?"best":""} ${w.is_current?"current":""}`} onClick={()=>onPick(w)}>
+      <button key={w.offset_hours} type="button" style={{animationDelay:`${windows.indexOf(w)*60}ms`}} className={`window ${w.is_best?"best":""} ${w.is_current?"current":""}`} onClick={()=>onPick(w)}>
         <span className="window-offset">{offsetLabel(w.offset_hours)}</span>
         <span className="window-time">{formatDateTime(w.departure_at)}</span>
         <span className="window-bar"><i style={{width:`${Math.min(100,((w.avg_risk||1)/5)*100)}%`,background:RISK_COLORS[w.avg_risk_label]||"#94a3b8"}}/></span>
@@ -82,7 +116,7 @@ function RiskTimeline({route,onSelect,selected}){
     <div className="timeline-bars">{route.checkpoints.map(cp=>(
       <button key={cp.mile} type="button" title={`Mile ${cp.mile}: ${cp.risk}`} aria-label={`Mile ${cp.mile}, ${cp.risk}`}
         className={selected?.mile===cp.mile?"active":""} onClick={()=>onSelect(cp)}>
-        <i style={{height:`${18+((cp.score||1)*14)}px`,background:RISK_COLORS[cp.risk]||RISK_COLORS.Unknown}}/>
+        <i style={{height:`${18+((cp.score||1)*14)}px`,background:RISK_COLORS[cp.risk]||RISK_COLORS.Unknown,animationDelay:`${route.checkpoints.indexOf(cp)*35}ms`}}/>
         <span>{cp.mile}</span>
       </button>))}</div>
     <div className="timeline-scale"><span>Mile 0</span><span>{route.distance_mi} mi</span></div>
@@ -91,11 +125,11 @@ function RiskTimeline({route,onSelect,selected}){
 
 function CheckpointPanel({cp}){
   if(!cp) return null;
-  const rows=[["ETA",formatDateTime(cp.eta)],["Wind",cp.wind_mph==null?"—":`${cp.wind_mph} mph`],["Rain",cp.rain_in_hr==null?"—":`${cp.rain_in_hr} in/hr`],["Snow",cp.snow_in_hr==null?"—":`${cp.snow_in_hr} in/hr`],["Temperature",cp.temp_f==null?"—":`${Math.round(cp.temp_f)}°F`]];
+  const rows=[["ETA",formatDateTime(cp.eta),"clock",null],["Wind",cp.wind_mph==null?"—":`${cp.wind_mph} mph`,"wind",cp.wind_mph==null?null:Math.min(100,(cp.wind_mph/55)*100)],["Rain",cp.rain_in_hr==null?"—":`${cp.rain_in_hr} in/hr`,"rain",cp.rain_in_hr==null?null:Math.min(100,(cp.rain_in_hr/1)*100)],["Snow",cp.snow_in_hr==null?"—":`${cp.snow_in_hr} in/hr`,"snow",cp.snow_in_hr==null?null:Math.min(100,(cp.snow_in_hr/3)*100)],["Temperature",cp.temp_f==null?"—":`${Math.round(cp.temp_f)}°F`,"temp",null]];
   return (<section className="glass-card checkpoint-panel" aria-live="polite">
-    <div className="card-head"><h2>Checkpoint · Mile {cp.mile}</h2><span className="chip" style={{background:RISK_COLORS[cp.risk]||"#94a3b8",color:"#0a1628"}}>{cp.risk}</span></div>
+    <div className="card-head"><h2>Checkpoint · Mile {cp.mile}</h2><span className="chip" style={{background:RISK_COLORS[cp.risk]||"#94a3b8",color:"#111"}}>{cp.risk}</span></div>
     <p>{cp.reason}</p>
-    <dl>{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <dl>{rows.map(([k,v,icon,meter])=><div key={k}><dt><Icon name={icon} className="icon sm" />{k}</dt><dd>{v}</dd>{meter!=null&&<div className="meter"><i style={{width:`${meter}%`}}/></div>}</div>)}</dl>
   </section>);
 }
 
@@ -213,14 +247,25 @@ export default function App() {
   return (
     <div className="layout">
       <header className="header">
-        <h1>Weather-Aware Truck Routing</h1>
-        <p>Choose the safest route by weather risk, load weight and travel time.</p>
+        <div className="hero-row">
+          <div className="brand-mark"><Icon name="route" /></div>
+          <div>
+            <h1>Weather-Aware Truck Routing</h1>
+            <p>Choose the safest route by weather risk, load weight and travel time.</p>
+          </div>
+          <div className="hero-pills">
+            <span className="hero-pill"><span className="live-dot" />Live forecast</span>
+            <span className="hero-pill"><Icon name="shield" className="icon sm" />Safety first</span>
+            <span className="hero-pill"><Icon name="layers" className="icon sm" />48-hour heatmap</span>
+          </div>
+        </div>
       </header>
 
       <aside className="panel">
-        <form onSubmit={handlePlan} className="form">
+        <form onSubmit={handlePlan} className="form form-card">
+          <div className="section-head"><span className="icon-badge"><Icon name="route" /></span><div><h2>Plan your trip</h2><small>Routes scored by the weather you will actually meet</small></div></div>
           <label>
-            Origin
+            <span className="lab"><Icon name="pin" />Origin</span>
             <input
               value={origin}
               onChange={(e) => setOrigin(e.target.value)}
@@ -228,18 +273,10 @@ export default function App() {
               required
             />
           </label>
-          <button
-            type="button"
-            className="swap"
-            onClick={() => {
-              setOrigin(destination);
-              setDestination(origin);
-            }}
-          >
-            Swap origin / destination
-          </button>
+          <div className="swap-row"><button type="button" className="swap" aria-label="Swap origin and destination" title="Swap origin / destination"
+            onClick={() => { setOrigin(destination); setDestination(origin); }}><Icon name="swap" /></button></div>
           <label>
-            Destination
+            <span className="lab"><Icon name="flag" />Destination</span>
             <input
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
@@ -248,7 +285,7 @@ export default function App() {
             />
           </label>
           <label>
-            Departure date &amp; time
+            <span className="lab"><Icon name="calendar" />Departure date &amp; time</span>
             <input
               type="datetime-local"
               value={departure}
@@ -257,7 +294,7 @@ export default function App() {
             />
           </label>
           <label>
-            Load weight (lb)
+            <span className="lab"><Icon name="weight" />Load weight (lb)</span>
             <input
               type="number"
               min="0"
@@ -269,7 +306,7 @@ export default function App() {
             />
           </label>
           <button type="submit" className="primary" disabled={loading}>
-            {loading ? "Fetching routes & weather…" : "Plan safest route"}
+            {loading ? <span className="btn-in"><span className="spinner" />Fetching routes &amp; weather…</span> : <span className="btn-in"><Icon name="shield" />Plan safest route</span>}
           </button>
           <button type="button" className="ghost" onClick={tryExample} disabled={loading}>
             Try Denver → Salt Lake City
@@ -308,21 +345,28 @@ export default function App() {
 
         {loading && (
           <div className="skeleton-wrap" aria-live="polite">
-            <p className="loading-note">Generating routes, sampling weather along each one, and scoring risk for your load…</p>
+            <p className="loading-note"><span className="spinner" />Generating routes, sampling weather along each one, and scoring risk for your load…</p>
             <div className="skeleton" /><div className="skeleton" /><div className="skeleton short" />
           </div>
         )}
 
         {trip && recommendedRoute && (
           <div className="verdict" role="status">
-            <strong>Safest choice: {recommendedRoute.label}</strong>
-            <span>
-              {recommendedRoute.distance_mi} mi · {formatDuration(recommendedRoute.duration_min)} ·
-              average risk {recommendedRoute.summary.avg_risk_label || "Unknown"}
-              {fastestRoute && fastestRoute.id !== recommendedRoute.id
-                ? ` · ${fastestRoute.label} is faster (${formatDuration(fastestRoute.duration_min)}) but carries more weather risk.`
-                : " · it is also the fastest option."}
-            </span>
+            <div className="verdict-top">
+              <span className="shield"><Icon name="shield" /></span>
+              <div>
+                <strong>Safest choice: {recommendedRoute.label}</strong>
+                <span>{fastestRoute && fastestRoute.id !== recommendedRoute.id
+                  ? `${fastestRoute.label} is faster (${formatDuration(fastestRoute.duration_min)}) but carries more weather risk.`
+                  : "It is also the fastest option."}</span>
+              </div>
+            </div>
+            <div className="stat-tiles">
+              <StatTile icon="route" value={`${recommendedRoute.distance_mi} mi`} label="Distance" />
+              <StatTile icon="clock" value={formatDuration(recommendedRoute.duration_min)} label="Drive time" />
+              <StatTile icon="flag" value={formatDateTime(recommendedRoute.arrival_at)} label="Arrival" />
+              <StatTile icon="gauge" value={recommendedRoute.summary.avg_risk_label || "Unknown"} label="Avg risk" />
+            </div>
           </div>
         )}
 
@@ -334,11 +378,12 @@ export default function App() {
               <tbody>
                 {trip.routes.map((r) => (
                   <tr key={r.id} className={r.id === trip.recommended_route_id ? "best" : ""}>
-                    <td>{r.label}{r.id === trip.recommended_route_id ? " ★" : ""}</td>
+                    <td>{r.label}{r.id === trip.recommended_route_id ? " — safest" : ""}</td>
                     <td>{r.distance_mi} mi</td>
                     <td>{formatDuration(r.duration_min)}</td>
                     <td>{r.summary.avg_risk_label || "Unknown"}</td>
-                    <td>{Math.round((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) * 10) / 10}</td>
+                    <td>{Math.round((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) * 10) / 10}
+                      <div className="mini-bar"><i style={{ width: `${Math.min(100, ((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) / Math.max(r.distance_mi, 1)) * 100)}%` }} /></div></td>
                   </tr>
                 ))}
               </tbody>
@@ -351,22 +396,22 @@ export default function App() {
         <CheckpointPanel cp={selectedCheckpoint} />
         {trip && (
           <div className="export-row">
-            <button type="button" className="ghost" onClick={copySummary}>{copied ? "Copied ✓" : "Copy trip summary"}</button>
-            <button type="button" className="ghost" onClick={downloadSummary}>Download summary (.txt)</button>
-            <button type="button" className="ghost" onClick={() => window.print()}>Print / save PDF</button>
+            <button type="button" className="ghost" onClick={copySummary}><Icon name={copied ? "check" : "copy"} className="icon sm" />{copied ? "Copied" : "Copy trip summary"}</button>
+            <button type="button" className="ghost" onClick={downloadSummary}><Icon name="download" className="icon sm" />Download summary (.txt)</button>
+            <button type="button" className="ghost" onClick={() => window.print()}><Icon name="print" className="icon sm" />Print / save PDF</button>
           </div>
         )}
 
         {trip && (
           <div className="cards">
-            {trip.routes.map((route) => {
+            {trip.routes.map((route, routeIndex) => {
               const recommended = route.id === trip.recommended_route_id;
               const selected = route.id === selectedRouteId;
               const s = route.summary;
               return (
                 <article
                   key={route.id}
-                  className={`card ${selected ? "selected" : ""}`}
+                  className={`card ${selected ? "selected" : ""}`} style={{ animationDelay: `${routeIndex * 90}ms` }}
                   onClick={() => setSelectedRouteId(route.id)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedRouteId(route.id); } }}
                   tabIndex={0}
@@ -374,13 +419,14 @@ export default function App() {
                   aria-pressed={selected}
                 >
                   <div className="card-head">
-                    <h3>{route.label}</h3>
-                    {recommended && <span className="badge">★ Recommended — safest</span>}
+                    <span className={`route-dot ${recommended ? "" : "alt"}`} /><h3>{route.label}</h3>
+                    {recommended && <span className="badge"><Icon name="check" className="icon sm" />Recommended — safest</span>}
                   </div>
-                  <p>
-                    {route.distance_mi} mi · {formatDuration(route.duration_min)} drive ·
-                    arrives {formatDateTime(route.arrival_at)}
-                  </p>
+                  <div className="metric-row">
+                    <div className="metric"><b>{route.distance_mi} mi</b><small>Distance</small></div>
+                    <div className="metric"><b>{formatDuration(route.duration_min)}</b><small>Drive</small></div>
+                    <div className="metric"><b>{formatDateTime(route.arrival_at)}</b><small>Arrival</small></div>
+                  </div>
                   <RiskBar summary={s} distance={route.distance_mi} />
                   <div className="chips">
                     {s.no_travel_mi > 0 && (
@@ -399,12 +445,12 @@ export default function App() {
                       </span>
                     )}
                     {s.moderate_mi > 0 && (
-                      <span className="chip" style={{ background: RISK_COLORS.Moderate, color: "#1a1200" }}>
+                      <span className="chip" style={{ background: RISK_COLORS.Moderate, color: "#111" }}>
                         Moderate {s.moderate_mi} mi
                       </span>
                     )}
                     {s.low_mi > 0 && (
-                      <span className="chip" style={{ background: RISK_COLORS.Low, color: "#04241f" }}>
+                      <span className="chip" style={{ background: RISK_COLORS.Low, color: "#111" }}>
                         Low {s.low_mi} mi
                       </span>
                     )}
@@ -460,7 +506,8 @@ export default function App() {
           heatPoints={heatPoints}
           showHeat={showHeat}
         />
-        {loading && <div className="map-overlay">Fetching routes &amp; weather…</div>}
+        {loading && <div className="map-overlay"><div className="overlay-card"><span className="spinner" />Fetching routes &amp; weather…</div></div>}
+        {!trip && !loading && <div className="map-empty"><b>Your safest route will appear here</b><span>Plan a trip, or try the Denver example to see it in action.</span></div>}
         {trip && (
           <div className="slider-bar">
             <label className="heat-toggle">
