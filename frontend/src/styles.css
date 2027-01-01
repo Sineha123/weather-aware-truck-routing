@@ -212,6 +212,7 @@ button{cursor:pointer;font:inherit}
   border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.34);color:#ececea;font-size:13px;transition:transform .18s,border-color .18s}
 .recent-item:hover{transform:translateX(4px);border-color:var(--line-strong)}
 .recent-item span{color:var(--grey);white-space:nowrap}
+.print-report{display:none}
 .export-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .export-row .ghost{margin-top:0;display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .legend{margin-top:16px;padding:16px;font-size:13px;color:#c9cacc}
@@ -274,6 +275,31 @@ button{cursor:pointer;font:inherit}
   html{scroll-behavior:auto}
 }
 @media print{
-  body{background:#fff;color:#111}.panel{overflow:visible}.map-wrap,.footer,.form-card,.recent,.export-row,.hero-pills{display:none}
-  .layout{display:block;height:auto}.glass-card,.card,.verdict,.compare{box-shadow:none;border-color:#ccc;background:#fff;color:#111}
+  @page{margin:14mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;animation:none!important;transition:none!important;backdrop-filter:none!important;box-shadow:none!important}
+  html,body{background:#fff!important;color:#111!important}
+  .layout{display:block;height:auto}
+  .header{background:#fff!important;border-bottom:2px solid #111;padding:0 0 12px}
+  .header::before,.header::after,.hero-pills,.map-wrap,.footer,.form-card,.recent,.export-row,.how,.skeleton-wrap,.banner.warn{display:none!important}
+  .header h1{background:none;color:#111;-webkit-text-fill-color:#111;font-size:24px}
+  .header p{color:#444}.brand-mark{background:#111;color:#fff}
+  .panel{overflow:visible;border:0;padding:14px 0;background:#fff}
+  .print-report{display:block;color:#111;margin-bottom:18px}
+  .print-report h2{font-size:20px;margin:0 0 8px}.print-report h3{margin:18px 0 6px}
+  .print-report p{color:#222;line-height:1.5}
+  .print-report table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
+  .print-report th,.print-report td{border:1px solid #bbb;padding:5px 6px;text-align:left;color:#111;vertical-align:top}
+  .print-report th{background:#eee}.print-route{break-inside:auto}
+  .glass-card,.card,.verdict,.compare,.legend,.checkpoint-panel{background:#fff!important;color:#111!important;border:1px solid #bbb;break-inside:avoid;margin-top:14px}
+  .glass-card h2,.card h3,.compare h2,.legend h2,.verdict strong{color:#111!important}
+  .hint,.verdict span,.card .meta,.legend,.checkpoint-panel p,.timeline-scale{color:#333!important}
+  .compare th,.compare td{color:#111!important;border-color:#bbb}.compare tr.best td{background:#eee;color:#111}
+  .stat-tile,.metric,.window,.checkpoint-panel dl div,.legend-item{background:#f5f5f5!important;border-color:#ccc;color:#111!important}
+  .stat-tile b,.metric b,.window-offset,.window strong,.checkpoint-panel dd{color:#111!important}
+  .stat-tile small,.metric small,.checkpoint-panel dt,.window em{color:#555!important}
+  .window{color:#222!important}.window.best{background:#eee!important;border-color:#111}
+  .checkpoint-list{max-height:none;overflow:visible;border-color:#ccc}
+  .checkpoint-row{color:#222}.chip.neutral{background:#eee;color:#111;border-color:#bbb}
+  .badge{background:#111;color:#fff}.worst{color:#991b1b!important}
+  .timeline-bars button{color:#444}.mini-bar,.window-bar,.meter,.risk-bar{background:#ddd}
 }

@@ -68,6 +68,8 @@ const RISK_SEGMENTS = [
   ["Unknown", "unknown_mi"],
 ];
 
+const highOrWorse = (s) => Math.round(((s.high_mi||0)+(s.severe_mi||0)+(s.no_travel_mi||0))*10)/10;
+
 function RiskBar({ summary, distance }) {
   const total = Math.max(distance || 0, 1);
   return (
@@ -102,7 +104,7 @@ function DepartureOptimizer({windows,onPick}){
         <span className="window-offset">{offsetLabel(w.offset_hours)}</span>
         <span className="window-time">{formatDateTime(w.departure_at)}</span>
         <span className="window-bar"><i style={{width:`${Math.min(100,((w.avg_risk||1)/5)*100)}%`,background:RISK_COLORS[w.avg_risk_label]||"#94a3b8"}}/></span>
-        <span>{w.avg_risk_label} risk{w.high_plus_mi?` · ${w.high_plus_mi} High+ mi`:" · no High+ miles"}</span>
+        <span>{w.avg_risk_label} risk{w.high_plus_mi?` · ${w.high_plus_mi} mi High or worse`:" · 0 mi High or worse"}</span>
         {w.is_best&&<strong>Safest window</strong>}{w.is_current&&<em>Current plan</em>}
       </button>))}</div>
   </section>);
@@ -228,7 +230,7 @@ export default function App() {
       `Departure: ${formatDateTime(trip.departure_at)} · Load: ${Number(trip.load_lb).toLocaleString()} lb`,
       `Safest choice: ${recommendedRoute.label} — ${recommendedRoute.distance_mi} mi, ${formatDuration(recommendedRoute.duration_min)}, arrives ${formatDateTime(recommendedRoute.arrival_at)}, average risk ${recommendedRoute.summary.avg_risk_label || "Unknown"}`,
       "",
-      ...trip.routes.map((r) => `${r.label}: ${r.distance_mi} mi · ${formatDuration(r.duration_min)} · avg risk ${r.summary.avg_risk_label || "Unknown"} · High+ ${Math.round((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) * 10) / 10} mi`),
+      ...trip.routes.map((r) => `${r.label}: ${r.distance_mi} mi · ${formatDuration(r.duration_min)} · avg risk ${r.summary.avg_risk_label || "Unknown"} · Moderate ${r.summary.moderate_mi || 0} mi · High or worse ${highOrWorse(r.summary)} mi`),
     ];
     const best = trip.departure_windows?.find((w) => w.is_best);
     if (best) lines.push("", `Safest departure window checked: ${offsetLabel(best.offset_hours)} (${formatDateTime(best.departure_at)}), ${best.avg_risk_label} average risk.`);
@@ -358,6 +360,24 @@ export default function App() {
         )}
 
         {trip && recommendedRoute && (
+          <section className="print-report" aria-hidden="true">
+            <h2>Trip summary</h2>
+            <p><strong>{trip.origin.label} to {trip.destination.label}</strong></p>
+            <p>Departure: {formatDateTime(trip.departure_at)} · Load: {Number(trip.load_lb).toLocaleString()} lb</p>
+            <p>Safest choice: {recommendedRoute.label} — {recommendedRoute.distance_mi} mi, {formatDuration(recommendedRoute.duration_min)}, arrives {formatDateTime(recommendedRoute.arrival_at)}, average risk {recommendedRoute.summary.avg_risk_label || "Unknown"}.</p>
+            {trip.routes.map((r) => (
+              <div key={r.id} className="print-route">
+                <h3>{r.label}{r.id === trip.recommended_route_id ? " — safest" : ""}</h3>
+                <p>{r.distance_mi} mi · {formatDuration(r.duration_min)} · arrives {formatDateTime(r.arrival_at)} · average risk {r.summary.avg_risk_label || "Unknown"} · Low {r.summary.low_mi || 0} mi · Moderate {r.summary.moderate_mi || 0} mi · High or worse {highOrWorse(r.summary)} mi</p>
+                <table><thead><tr><th>Mile</th><th>ETA</th><th>Risk</th><th>Conditions</th></tr></thead>
+                <tbody>{r.checkpoints.map((cp) => <tr key={cp.mile}><td>{cp.mile}</td><td>{formatDateTime(cp.eta)}</td><td>{cp.risk}</td><td>{cp.reason}</td></tr>)}</tbody></table>
+              </div>
+            ))}
+            {trip.warnings?.map((w) => <p key={w}>Note: {w}</p>)}
+          </section>
+        )}
+
+        {trip && recommendedRoute && (
           <div className="verdict" role="status" ref={resultsRef}>
             <div className="verdict-top">
               <span className="shield"><Icon name="shield" /></span>
@@ -379,9 +399,9 @@ export default function App() {
 
         {trip && trip.routes.length > 1 && (
           <div className="compare">
-            <h2>Route comparison</h2>
+            <h2>Route comparison</h2><p className="hint">“High or worse” means High + Severe + No Travel miles. 0 mi is good news: no part of that route is High risk or worse.</p>
             <table>
-              <thead><tr><th>Route</th><th>Distance</th><th>Drive</th><th>Avg risk</th><th>High+ mi</th></tr></thead>
+              <thead><tr><th>Route</th><th>Distance</th><th>Drive</th><th>Avg risk</th><th>Moderate mi</th><th>High or worse</th></tr></thead>
               <tbody>
                 {trip.routes.map((r) => (
                   <tr key={r.id} className={r.id === trip.recommended_route_id ? "best" : ""}>
@@ -389,8 +409,9 @@ export default function App() {
                     <td>{r.distance_mi} mi</td>
                     <td>{formatDuration(r.duration_min)}</td>
                     <td>{r.summary.avg_risk_label || "Unknown"}</td>
-                    <td>{Math.round((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) * 10) / 10}
-                      <div className="mini-bar"><i style={{ width: `${Math.min(100, ((r.summary.high_mi + r.summary.severe_mi + r.summary.no_travel_mi) / Math.max(r.distance_mi, 1)) * 100)}%` }} /></div></td>
+                    <td>{r.summary.moderate_mi || 0} mi</td>
+                    <td>{highOrWorse(r.summary)} mi
+                      <div className="mini-bar"><i style={{ width: `${Math.min(100, (highOrWorse(r.summary) / Math.max(r.distance_mi, 1)) * 100)}%` }} /></div></td>
                   </tr>
                 ))}
               </tbody>
